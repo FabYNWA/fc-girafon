@@ -727,6 +727,114 @@ def match_grid(rows, part_summary=None, color_map=None, stade_map=None):
     return f'<div class="match-grid">{"".join(cards)}</div>{"".join(modals)}'
 
 # ---------------------------------------------------------------------------
+# Frise "À venir" (accueil) : matchs, trêves et anniversaires des 6 prochaines semaines
+# ---------------------------------------------------------------------------
+
+A_VENIR_JOURS = 42
+
+def prochain_anniversaire(date_naissance_str, today):
+    """(date du prochain anniversaire, âge fêté), ou None si date absente/invalide."""
+    try:
+        n = datetime.strptime(str(date_naissance_str).strip(), "%d/%m/%Y").date()
+    except ValueError:
+        return None
+    for annee in (today.year, today.year + 1):
+        try:
+            d = n.replace(year=annee)
+        except ValueError:  # né un 29 février
+            d = date(annee, 3, 1)
+        if d >= today:
+            return d, annee - n.year
+
+def a_venir_html(matchs, effectif, color_map, stade_map, today=None):
+    today = today or date.today()
+    fin = today + pd.Timedelta(days=A_VENIR_JOURS)
+
+    def txt(row, key):
+        return str(row[key]) if pd.notna(row.get(key)) else ""
+
+    events, modals = [], []  # events : (date, ordre, type, données)
+    treve = None
+    for _, r in matchs.dropna(subset=["date_dt"]).sort_values("date_dt").iterrows():
+        d = r["date_dt"].date()
+        if d < today or d > fin:
+            continue
+        if r["statut"] == "Vacances":
+            # Les semaines de trêve qui se suivent sont regroupées sur une ligne
+            if treve:
+                treve["fin"] = d
+            else:
+                treve = {"fin": d}
+                events.append((d, 1, "treve", treve))
+            continue
+        treve = None
+        if r["statut"] != "Joué" and txt(r, "adversaire"):
+            events.append((d, 1, "match", r))
+
+    for _, p in effectif.iterrows():
+        anniv = prochain_anniversaire(p.get("date_naissance"), today)
+        if anniv and anniv[0] <= fin:
+            events.append((anniv[0], 0, "anniv", (p["nom"], anniv[1])))
+
+    if not events:
+        return ""
+
+    mois = {}
+    for d, _, kind, data in sorted(events, key=lambda e: (e[0], e[1])):
+        attrs, cls, pill = "", "", ""
+        if kind == "anniv":
+            titre, sous, cls = f"🎂 {data[0]}", f"{data[1]} ans", "anniv"
+        elif kind == "treve":
+            titre, sous, cls = "Trêve", "Pas de match", "treve"
+            if data["fin"] > d:
+                fin_mois = f" {MOIS_FR[data['fin'].month-1]}" if data["fin"].month != d.month else ""
+                titre = f"Trêve jusqu'au {data['fin'].day}{fin_mois}"
+        else:
+            r = data
+            comp = txt(r, "competition")
+            if comp.startswith("Coupe"):
+                cls, label = "coupe", "COUPE"
+            elif comp.startswith("Championnat"):
+                cls, label = "champ", "CHAMP."
+            else:
+                cls, label = "champ", "AMICAL" if comp.startswith("Amical") else ""
+            pill = f'<span class="avenir-pill">{label}</span>' if label else ""
+            titre = r["adversaire"]
+            details = [txt(r, "heure"), txt(r, "lieu")]
+            if cls == "coupe":
+                details.append(txt(r, "phase"))
+            sous = " · ".join(x for x in details if x)
+            if r["statut"] != "Programmé":
+                sous = f'{r["statut"]} · {sous}'
+            modal_id = f"modal-{r['id']}"
+            _, modal = match_card(r, None, color_map, stade_map)
+            if modal:
+                # match pas encore joué : pas de message "aucun détail enregistré"
+                modals.append(modal.replace('<div class="empty-state">Aucun détail enregistré pour ce match.</div>', ""))
+                attrs = f' role="button" tabindex="0" onclick="openModal(\'{modal_id}\')" onkeydown="if(event.key===\'Enter\') openModal(\'{modal_id}\')"'
+                cls += " clickable"
+        mois.setdefault((d.year, d.month), []).append(f"""
+          <div class="avenir-row">
+            <div class="avenir-date"><small>{JOURS_FR[d.weekday()][:3]}</small>{d.day}</div>
+            <div class="avenir-card {cls}"{attrs}>
+              <div class="avenir-txt"><b>{titre}</b><span>{sous}</span></div>
+              {pill}
+            </div>
+          </div>""")
+
+    blocs = "".join(
+        f'<div class="avenir-mois"><h3>{MOIS_FR[m-1]}</h3>{"".join(rows)}</div>'
+        for (_, m), rows in mois.items()
+    )
+    return f"""
+    <div class="section avenir">
+      <div class="container">
+        <div class="section-head"><h2>À venir</h2></div>
+        <div class="avenir-grid">{blocs}</div>
+      </div>
+    </div>{"".join(modals)}"""
+
+# ---------------------------------------------------------------------------
 # Page Accueil
 # ---------------------------------------------------------------------------
 
@@ -866,14 +974,17 @@ def render_index(matchs, part, annonces, effectif, color_map, stade_map):
     mois_buts, top_buts = compute_top_mois(matchs, part, effectif, "buts")
     mois_passes, top_passes = compute_top_mois(matchs, part, effectif, "passes")
 
-    body = hero_html + f"""
-    <div class="section">
+    # Pas de frise sur l'accueil d'une saison archivée
+    a_venir = "" if _CTX["season_path"] else a_venir_html(matchs, effectif, color_map, stade_map)
+
+    body = hero_html + a_venir + f"""
+    <div class="section{' alt' if a_venir else ''}">
       <div class="container">
         <div class="section-head"><h2>Annonces</h2></div>
         {annonces_html}
       </div>
     </div>
-    <div class="section alt">
+    <div class="section{'' if a_venir else ' alt'}">
       <div class="container">
         <div class="section-head"><h2>Derniers résultats</h2>
           <a class="count" href="{page_href('calendrier.html')}">Voir tout le calendrier →</a>
@@ -881,7 +992,7 @@ def render_index(matchs, part, annonces, effectif, color_map, stade_map):
         {match_grid(recents, part_summary, color_map, stade_map)}
       </div>
     </div>
-    <div class="section">
+    <div class="section{' alt' if a_venir else ''}">
       <div class="container">
         <div class="section-head"><h2>Top du mois</h2></div>
         <div class="stat-cols-2">
