@@ -2186,3 +2186,29 @@ body.page-calendrier{ overflow-x:clip; }
 .avenir-card.treve b{ color:var(--grey); }
 .avenir-card.clickable{ cursor:pointer; transition:transform .12s ease, box-shadow .12s ease; }
 .avenir-card.clickable:hover{ transform:translateY(-1px); box-shadow:0 4px 12px rgba(0,0,0,.1); }
+
+/* Smartphone : bandeau "Prochain match" compact, équipes face à face */
+@media (max-width:600px){
+  .hero{ padding-top:14px; }
+  .hero::before{ width:320px; height:320px; }
+  .hero-label{ text-align:center; margin-bottom:10px; }
+  .matchup{ grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:0 10px; padding-bottom:12px; }
+  .matchup-center{ display:contents; }
+  .matchup-side.home{ grid-area:1 / 1; }
+  .matchup-vs{ grid-area:1 / 2; font-size:26px; }
+  .matchup-side.away{ grid-area:1 / 3; }
+  .matchup-side{ gap:6px; align-self:start; }
+  .matchup-side.home, .matchup-side.away{ align-items:center; }
+  .matchup-vs{ align-self:center; }
+  .crest-badge{ width:56px; height:56px; font-size:18px; }
+  .matchup-name{ font-size:15px; line-height:1.2; }
+  .matchup-meta{ grid-area:2 / 1 / auto / -1; text-align:center; margin-top:10px; font-size:12.5px; }
+  .matchup .hero-directions{ grid-area:3 / 1 / auto / -1; justify-content:center; margin-top:8px; }
+  .hero .forme-strip{ margin-top:0; padding-bottom:6px; }
+  .hero .forme-dot{ width:20px; height:20px; font-size:10px; }
+}
+
+/* Écusson en filigrane très discret + textes du bandeau plus contrastés */
+.hero::before{ opacity:.07; }
+.hero-label{ color:#d0d0ce; }
+.matchup-meta{ color:#fff; }
