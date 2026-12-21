@@ -1251,8 +1251,10 @@ def classement_table(classement, championnat_label):
 def render_championnat(matchs, classement, part, effectif, color_map, stade_map):
     part_summary = build_participation_summary(part, effectif['nom'].tolist())
 
+    # Championnat 2 en premier (onglet de gauche), puis Championnat 1
     competitions = sorted(
-        matchs[matchs["competition"].str.startswith("Championnat", na=False)]["competition"].dropna().unique().tolist()
+        matchs[matchs["competition"].str.startswith("Championnat", na=False)]["competition"].dropna().unique().tolist(),
+        reverse=True,
     )
 
     if not competitions:
